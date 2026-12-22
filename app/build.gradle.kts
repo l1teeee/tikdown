@@ -55,4 +55,13 @@ dependencies {
     implementation(libs.youtubedl.android.library)
     implementation(libs.youtubedl.android.ffmpeg)
     implementation(libs.androidx.compose.material.icons.core)
+
+    constraints {
+        implementation(libs.jackson.databind) {
+            because("youtubedl-android 0.18.1 pulls jackson-databind 2.11.1 with critical CVEs")
+        }
+        implementation(libs.commons.compress) {
+            because("youtubedl-android 0.18.1 pulls commons-compress 1.12 with DoS CVEs")
+        }
+    }
 }
