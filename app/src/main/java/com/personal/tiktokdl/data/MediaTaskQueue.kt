@@ -83,12 +83,15 @@ class MediaTaskQueue(
             _tasks.update { tasks ->
                 tasks.map {
                     if (it.id == task.id && it.status is TaskStatus.Running) {
-                        it.copy(status = TaskStatus.Running(percent.takeUnless { value -> value < 0 }))
+                        it.copy(status = TaskStatus.Running(percent))
                     } else {
                         it
                     }
                 }
             }
+        }
+        val onPreview: (TaskPreview) -> Unit = { preview ->
+            _tasks.update { tasks -> tasks.map { if (it.id == task.id) it.copy(preview = preview) else it } }
         }
         val onFetched: suspend (FetchedMedia) -> TaskStatus.Saved = { media ->
             setStatus(task.id, TaskStatus.Saving)
@@ -99,8 +102,8 @@ class MediaTaskQueue(
         }
         try {
             val result = when (val source = task.source) {
-                is TaskSource.Link -> downloader.download(source, task.platform, onProgress, onFetched)
-                is TaskSource.Conversion -> downloader.convertToMp3(source.item, onProgress, onFetched)
+                is TaskSource.Link -> downloader.download(source, task.platform, onProgress, onPreview, onFetched)
+                is TaskSource.Conversion -> downloader.convertToMp3(source.item, onFetched)
             }
             setStatus(task.id, result)
         } catch (e: CancellationException) {

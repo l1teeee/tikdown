@@ -47,8 +47,8 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
 
     val tasks: StateFlow<List<MediaTask>> = queue.tasks
 
-    private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
-    val items: StateFlow<List<LibraryItem>> = _items.asStateFlow()
+    private val _libraryState = MutableStateFlow<LibraryUiState?>(null)
+    val libraryState: StateFlow<LibraryUiState?> = _libraryState.asStateFlow()
 
     private val _engine = MutableStateFlow(EngineUiState())
     val engine: StateFlow<EngineUiState> = _engine.asStateFlow()
@@ -85,6 +85,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
 
     fun onUrlChange(value: String) {
         _url.value = value
+        _message.value = null
     }
 
     fun clearUrl() {
@@ -140,11 +141,16 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     fun refreshLibrary() {
         viewModelScope.launch {
             try {
-                _items.value = library.load()
+                val items = library.load()
+                val storage = library.storage()
+                _libraryState.value = LibraryUiState(items, storage)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _message.value = errorText(e)
+                if (_libraryState.value == null) {
+                    _libraryState.value = LibraryUiState(emptyList(), null)
+                }
             }
         }
     }
@@ -161,6 +167,8 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    fun cachedThumbnail(uri: Uri, sizePx: Int): Bitmap? = library.cachedThumbnail(uri, sizePx)
 
     suspend fun loadThumbnail(uri: Uri, sizePx: Int): Bitmap = library.loadThumbnail(uri, sizePx)
 

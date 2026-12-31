@@ -125,7 +125,8 @@ class DownloadService : Service() {
 
     private fun progressNotification(progress: QueueProgress): Notification =
         Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setColor(getColor(R.color.ember))
             .setContentTitle(progress.title)
             .setContentText(if (progress.waiting > 0) "${progress.waiting} en cola" else null)
             .setContentIntent(launchIntent())
@@ -147,7 +148,8 @@ class DownloadService : Service() {
             else -> error("Task is still active")
         }
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setColor(getColor(R.color.ember))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(launchIntent())

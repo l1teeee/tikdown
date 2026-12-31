@@ -1,10 +1,13 @@
 package com.personal.tiktokdl.data
 
+import android.app.usage.StorageStatsManager
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.MediaStore
+import android.util.LruCache
 import android.util.Size
 import com.personal.tiktokdl.domain.MediaKind
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +15,15 @@ import kotlinx.coroutines.withContext
 
 class MediaLibrary(context: Context) {
     private val contentResolver = context.applicationContext.contentResolver
+    private val storageStats = context.applicationContext.getSystemService(StorageStatsManager::class.java)
+    // Without this cache, every scroll and tab change decodes and fades covers again.
+    private val thumbnails = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    suspend fun storage(): StorageSpace = withContext(Dispatchers.IO) {
+        StorageSpace(storageStats.getTotalBytes(StorageManager.UUID_DEFAULT), storageStats.getFreeBytes(StorageManager.UUID_DEFAULT))
+    }
 
     suspend fun load(): List<LibraryItem> = withContext(Dispatchers.IO) {
         MediaKind.entries.flatMap { kind -> loadCollection(kind) }
@@ -78,7 +90,11 @@ class MediaLibrary(context: Context) {
         }
     }
 
+    fun cachedThumbnail(uri: Uri, sizePx: Int): Bitmap? = thumbnails.get("$uri@$sizePx")
+
     suspend fun loadThumbnail(uri: Uri, sizePx: Int): Bitmap = withContext(Dispatchers.IO) {
-        contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
+        cachedThumbnail(uri, sizePx) ?: contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null).also {
+            thumbnails.put("$uri@$sizePx", it)
+        }
     }
 }

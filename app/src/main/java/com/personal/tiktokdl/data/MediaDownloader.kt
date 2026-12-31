@@ -40,15 +40,16 @@ class MediaDownloader(
         link: TaskSource.Link,
         platform: Platform,
         onProgress: (Float) -> Unit,
+        onPreview: (TaskPreview) -> Unit,
         onFetched: suspend (FetchedMedia) -> T,
     ): T = withWorkDir { dir ->
         // Public content never needs to touch the owner's account.
         val media = try {
-            attempt(link, platform, File(dir, "public"), null, onProgress)
+            attempt(link, platform, File(dir, "public"), null, onProgress, onPreview)
         } catch (e: DownloadException) {
             if (!e.reason.sessionMayHelp) throw e
             val jar = sessions.cookieJar(platform) ?: throw e
-            attempt(link, platform, File(dir, "session"), jar, onProgress)
+            attempt(link, platform, File(dir, "session"), jar, onProgress, onPreview)
         }
         onFetched(media)
     }
@@ -59,6 +60,7 @@ class MediaDownloader(
         dir: File,
         cookieJar: String?,
         onProgress: (Float) -> Unit,
+        onPreview: (TaskPreview) -> Unit,
     ): FetchedMedia = withContext(Dispatchers.IO) {
         val mediaDir = File(dir, "media").apply { mkdirs() }
         val cookies = cookieJar?.let { jar ->
@@ -68,7 +70,16 @@ class MediaDownloader(
             (platform == Platform.INSTAGRAM || platform == Platform.PINTEREST)
         val request = buildDownloadRequest(link, platform, mediaDir, cookies, photos)
         addCompletedFileCommand(request, dir)
-        val errors = engine.run(request, onProgress)
+        request.addCommands(listOf("--print-to-file", ANNOUNCE_ITEM, File(dir, "announced.txt").absolutePath))
+        val announcements = Announcements(File(dir, "announced.txt"))
+        val overall = OverallProgress()
+        val errors = engine.run(request) { progress ->
+            announcements.next()?.let { item ->
+                overall.start(item)
+                onPreview(item.toPreview())
+            }
+            onProgress(overall.update(progress))
+        }
         collectResult(dir, errors, photos)
     }
 
@@ -84,10 +95,10 @@ class MediaDownloader(
             .addOption("--playlist-items", "1:20")
             .addOption("--match-filters", "!is_live")
             .addOption("--no-mtime")
+            .addOption("--write-thumbnail")
         addFormatOptions(request, link.format)
         if (photos) {
-            request.addOption("--write-thumbnail")
-                .addOption("--ignore-no-formats-error")
+            request.addOption("--ignore-no-formats-error")
         }
         if (cookies != null) request.addOption("--cookies", cookies.absolutePath)
         val title = when (platform) {
@@ -164,7 +175,6 @@ class MediaDownloader(
 
     suspend fun <T> convertToMp3(
         item: LibraryItem,
-        onProgress: (Float) -> Unit,
         onFetched: suspend (FetchedMedia) -> T,
     ): T = withWorkDir { dir ->
         val media = withContext(Dispatchers.IO) {
@@ -174,7 +184,8 @@ class MediaDownloader(
             input.use { inStream -> source.outputStream().use { outStream -> inStream.copyTo(outStream) } }
             val request = buildConversionRequest(item, source, File(dir, "media").apply { mkdirs() })
             addCompletedFileCommand(request, dir)
-            val errors = engine.run(request, onProgress)
+            // yt-dlp only reports the local file copy, which finishes before FFmpeg conversion.
+            val errors = engine.run(request) { }
             collectResult(dir, errors, photos = false)
         }
         onFetched(media)

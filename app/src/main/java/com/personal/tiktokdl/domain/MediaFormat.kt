@@ -2,10 +2,16 @@ package com.personal.tiktokdl.domain
 
 import java.util.Locale
 
+// Android shows sizes in units of 1000.
 fun formatSize(bytes: Long): String = when {
-    bytes < 1024L * 1024 -> String.format(Locale.ROOT, "%.0f KB", bytes / 1024.0)
-    bytes < 1024L * 1024 * 1024 -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024))
-    else -> String.format(Locale.ROOT, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+    bytes < 1_000_000L -> String.format(Locale.ROOT, "%.0f KB", bytes / 1_000.0)
+    bytes < 1_000_000_000L -> formatLargeSize(bytes / 1_000_000.0, "MB")
+    else -> formatLargeSize(bytes / 1_000_000_000.0, "GB")
+}
+
+private fun formatLargeSize(value: Double, unit: String): String {
+    val formatted = String.format(Locale.ROOT, if (value >= 100) "%.0f" else "%.1f", value)
+    return "${formatted.removeSuffix(".0")} $unit"
 }
 
 fun formatDuration(ms: Long): String {

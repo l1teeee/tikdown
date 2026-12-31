@@ -12,14 +12,20 @@ sealed interface TaskSource {
 
 sealed interface TaskStatus {
     data object Queued : TaskStatus
-    /** [percent] is null until the engine reports progress. */
+    /** [percent] is null until the engine reports progress, and always for a conversion. */
     data class Running(val percent: Float?) : TaskStatus
     data object Saving : TaskStatus
     data class Saved(val uris: List<Uri>, val fileNames: List<String>, val failedCount: Int) : TaskStatus
     data class Failed(val reason: FailureReason, val detail: String) : TaskStatus
 }
 
-data class MediaTask(val id: Long, val source: TaskSource, val platform: Platform, val status: TaskStatus)
+data class MediaTask(
+    val id: Long,
+    val source: TaskSource,
+    val platform: Platform,
+    val status: TaskStatus,
+    val preview: TaskPreview? = null,
+)
 
 val MediaTask.isActive: Boolean
     get() = status is TaskStatus.Queued || status is TaskStatus.Running || status is TaskStatus.Saving

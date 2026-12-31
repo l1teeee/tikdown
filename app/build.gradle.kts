@@ -54,7 +54,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.youtubedl.android.library)
     implementation(libs.youtubedl.android.ffmpeg)
-    implementation(libs.androidx.compose.material.icons.core)
 
     constraints {
         implementation(libs.jackson.databind) {

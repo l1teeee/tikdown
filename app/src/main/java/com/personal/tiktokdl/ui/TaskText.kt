@@ -17,19 +17,28 @@ fun taskTitle(task: MediaTask): String = when (val source = task.source) {
     is TaskSource.Conversion -> "MP3 · ${displayTitle(source.item.fileName)}"
 }
 
+fun taskCardTitle(task: MediaTask): String {
+    val previewTitle = task.preview?.title?.takeIf { it.isNotBlank() }
+    if (previewTitle != null) return previewTitle
+    val savedName = (task.status as? TaskStatus.Saved)?.fileNames?.firstOrNull()
+    if (savedName != null) return displayTitle(savedName)
+    if (task.source is TaskSource.Conversion) return displayTitle(task.source.item.fileName)
+    return taskTitle(task)
+}
+
 fun taskStatusText(task: MediaTask): String = when (val status = task.status) {
     TaskStatus.Queued -> "En cola"
     is TaskStatus.Running -> when {
         task.source is TaskSource.Conversion -> "Convirtiendo…"
         status.percent == null -> "Preparando…"
-        else -> "Descargando ${status.percent.toInt()}%"
+        else -> "${status.percent.toInt()}% completado"
     }
     TaskStatus.Saving -> "Guardando en la galería…"
     is TaskStatus.Saved -> {
         val base = if (status.fileNames.size == 1) {
-            "Guardado · ${displayTitle(status.fileNames.first())}"
+            "Guardado"
         } else {
-            "Guardado · ${status.fileNames.size} archivos"
+            "${status.fileNames.size} archivos guardados"
         }
         val failedSuffix = when {
             status.failedCount == 1 -> " · 1 no se pudo bajar"

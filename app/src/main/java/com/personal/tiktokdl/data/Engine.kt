@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 private const val PROCESS_ID = "tikdown-engine"
 private const val KEY_LAST_UPDATE = "last_update_epoch_ms"
 private const val UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
+private val DOWNLOAD_PROGRESS = Regex("\\[download]\\s+(\\d+(?:\\.\\d+)?)%")
 
 data class EngineUpdate(val updated: Boolean, val version: String?)
 
@@ -34,8 +35,9 @@ class Engine(context: Context) {
             runInterruptible(Dispatchers.IO) {
                 try {
                     initEngine()
-                    YoutubeDL.getInstance().execute(request, PROCESS_ID) { progress, _, _ ->
-                        onProgress(progress)
+                    YoutubeDL.getInstance().execute(request, PROCESS_ID) { _, _, line ->
+                        // The library repeats a stale percentage when a new file starts.
+                        DOWNLOAD_PROGRESS.find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let(onProgress)
                     }
                     emptyList()
                 } catch (e: YoutubeDLException) {
