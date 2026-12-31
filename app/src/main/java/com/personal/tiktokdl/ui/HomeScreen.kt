@@ -13,13 +13,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.personal.tiktokdl.data.DownloadedVideo
+import com.personal.tiktokdl.data.LibraryItem
+import com.personal.tiktokdl.data.MediaTask
 import com.personal.tiktokdl.domain.DateRange
+import com.personal.tiktokdl.domain.DownloadFormat
+import com.personal.tiktokdl.domain.Platform
 import com.personal.tiktokdl.domain.contains
 import com.personal.tiktokdl.domain.formatSize
 import com.personal.tiktokdl.ui.components.EmptyState
+import com.personal.tiktokdl.ui.components.FilterChips
 import com.personal.tiktokdl.ui.components.HeroCard
 import com.personal.tiktokdl.ui.components.SectionHeader
+import com.personal.tiktokdl.ui.components.StatusLine
+import com.personal.tiktokdl.ui.components.StatusTone
 import com.personal.tiktokdl.ui.components.UrlCard
 import com.personal.tiktokdl.ui.theme.Palette
 import java.time.ZonedDateTime
@@ -27,25 +33,29 @@ import java.time.ZonedDateTime
 @Composable
 fun HomeScreen(
     url: String,
-    state: DownloadUiState,
-    videos: List<DownloadedVideo>,
-    highlightedUri: Uri?,
+    message: String?,
+    format: DownloadFormat,
+    tasks: List<MediaTask>,
+    items: List<LibraryItem>,
+    loginPlatforms: Set<Platform>,
+    activeSessions: Set<Platform>,
+    highlightedUris: Set<Uri>,
     loadThumbnail: suspend (Uri, Int) -> Bitmap,
     onUrlChange: (String) -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
-    onDownload: () -> Unit,
-    onOpenVideo: (DownloadedVideo) -> Unit,
-    onDeleteVideo: (DownloadedVideo) -> Unit,
+    onSubmit: () -> Unit,
+    onSelectFormat: (DownloadFormat) -> Unit,
+    taskActions: TaskActions,
+    itemActions: ItemActions,
     modifier: Modifier = Modifier,
 ) {
-    val busy = state.isBusy
-    val todayCount = remember(videos) {
+    val todayCount = remember(items) {
         val now = ZonedDateTime.now()
-        videos.count { DateRange.TODAY.contains(it.dateAddedEpochSeconds, now) }
+        items.count { DateRange.TODAY.contains(it.dateAddedEpochSeconds, now) }
     }
-    val totalBytes = remember(videos) {
-        videos.sumOf { it.sizeBytes }
+    val totalBytes = remember(items) {
+        items.sumOf { it.sizeBytes }
     }
 
     LazyColumn(
@@ -62,8 +72,8 @@ fun HomeScreen(
         }
         item {
             HeroCard(
-                value = videos.size.toString(),
-                caption = "videos · ${formatSize(totalBytes)} · +$todayCount hoy",
+                value = items.size.toString(),
+                caption = "archivos · ${formatSize(totalBytes)} · +$todayCount hoy",
             )
         }
         item {
@@ -72,19 +82,37 @@ fun HomeScreen(
                 onUrlChange = onUrlChange,
                 onPaste = onPaste,
                 onClear = onClear,
-                onSubmit = onDownload,
-                enabled = !busy,
-                submitEnabled = !busy && url.isNotBlank(),
+                onSubmit = onSubmit,
+                enabled = true,
+                submitEnabled = url.isNotBlank(),
             )
         }
-        if (state !is DownloadUiState.Idle) {
+        item {
+            FilterChips(
+                options = listOf("Máxima calidad", "720p", "Solo audio"),
+                selectedIndex = format.ordinal,
+                onSelect = { onSelectFormat(DownloadFormat.entries[it]) },
+            )
+        }
+        if (message != null) {
             item {
-                StatusSection(state = state)
+                StatusLine(
+                    text = message,
+                    progress = null,
+                    tone = StatusTone.Error,
+                )
             }
         }
-        if (videos.isEmpty()) {
+        items(tasks.asReversed(), key = { "task-${it.id}" }) { task ->
+            TaskCard(
+                task = task,
+                canSignIn = canSignIn(task, loginPlatforms, activeSessions),
+                actions = taskActions,
+            )
+        }
+        if (items.isEmpty()) {
             item {
-                EmptyState(message = "Pega un link o comparte desde TikTok")
+                EmptyState(message = "Pega un link o comparte desde cualquier app")
             }
         } else {
             item {
@@ -94,13 +122,12 @@ fun HomeScreen(
                     onAction = null,
                 )
             }
-            items(videos.take(6), key = { it.id }) { video ->
-                VideoItem(
-                    video = video,
-                    highlighted = video.uri == highlightedUri,
+            items(items.take(6), key = { it.uri.toString() }) { item ->
+                MediaItem(
+                    item = item,
+                    highlighted = item.uri in highlightedUris,
                     loadThumbnail = loadThumbnail,
-                    onOpen = onOpenVideo,
-                    onDelete = onDeleteVideo,
+                    actions = itemActions,
                 )
             }
         }

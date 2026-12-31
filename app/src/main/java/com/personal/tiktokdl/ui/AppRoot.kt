@@ -1,6 +1,11 @@
 package com.personal.tiktokdl.ui
 
+import android.Manifest
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -18,27 +23,91 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.personal.tiktokdl.data.DownloadedVideo
+import com.personal.tiktokdl.data.LibraryItem
+import com.personal.tiktokdl.data.TaskStatus
+import com.personal.tiktokdl.data.isActive
 import com.personal.tiktokdl.ui.components.BottomBar
 import com.personal.tiktokdl.ui.components.BottomBarItem
 import com.personal.tiktokdl.ui.theme.Palette
 
 @Composable
-fun AppRoot(viewModel: DownloadViewModel, onOpenVideo: (DownloadedVideo) -> Unit) {
+fun AppRoot(viewModel: DownloadViewModel, onOpenItem: (LibraryItem) -> Unit) {
     val url by viewModel.url.collectAsStateWithLifecycle()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val videos by viewModel.videos.collectAsStateWithLifecycle()
-    val engineVersion by viewModel.engineVersion.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val format by viewModel.format.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val items by viewModel.items.collectAsStateWithLifecycle()
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val activeSessions by viewModel.activeSessions.collectAsStateWithLifecycle()
+    val login by viewModel.login.collectAsStateWithLifecycle()
+
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val highlightedUri = (state as? DownloadUiState.Saved)?.uri
+    var lastSeenTaskId by rememberSaveable { mutableLongStateOf(0L) }
+    val newestTaskId = tasks.maxOfOrNull { it.id } ?: 0L
+    LaunchedEffect(newestTaskId) {
+        if (newestTaskId > lastSeenTaskId) {
+            lastSeenTaskId = newestTaskId
+            tab = 0
+        }
+    }
+
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    val hasActiveTask = tasks.any { it.isActive }
+    LaunchedEffect(hasActiveTask) {
+        if (hasActiveTask && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val activeLogin = login
+    if (activeLogin != null) {
+        LoginScreen(
+            platform = activeLogin.platform,
+            loginUrl = viewModel.loginUrl(activeLogin.platform),
+            onPageChanged = viewModel::finishLoginIfReady,
+            onClose = viewModel::closeLogin,
+        )
+        return
+    }
+
+    val highlightedUris = remember(tasks) {
+        tasks.asSequence()
+            .mapNotNull { it.status as? TaskStatus.Saved }
+            .flatMap { it.uris.asSequence() }
+            .toSet()
+    }
+    val taskActions = remember(viewModel, onOpenItem) {
+        TaskActions(
+            onCancel = viewModel::cancelTask,
+            onRetry = viewModel::retryTask,
+            onSignIn = { task -> viewModel.openLogin(task.platform, task.id) },
+            onDismiss = viewModel::dismissTask,
+        )
+    }
+    val itemActions = remember(viewModel, onOpenItem) {
+        ItemActions(
+            onOpen = onOpenItem,
+            onConvert = viewModel::convertToMp3,
+            onDelete = viewModel::deleteItem,
+        )
+    }
 
     Scaffold(
         containerColor = Palette.Background,
@@ -71,9 +140,13 @@ fun AppRoot(viewModel: DownloadViewModel, onOpenVideo: (DownloadedVideo) -> Unit
             when (targetTab) {
                 0 -> HomeScreen(
                     url = url,
-                    state = state,
-                    videos = videos,
-                    highlightedUri = highlightedUri,
+                    message = message,
+                    format = format,
+                    tasks = tasks,
+                    items = items,
+                    loginPlatforms = viewModel.loginPlatforms,
+                    activeSessions = activeSessions,
+                    highlightedUris = highlightedUris,
                     loadThumbnail = viewModel::loadThumbnail,
                     onUrlChange = viewModel::onUrlChange,
                     onPaste = {
@@ -83,20 +156,32 @@ fun AppRoot(viewModel: DownloadViewModel, onOpenVideo: (DownloadedVideo) -> Unit
                         }
                     },
                     onClear = viewModel::clearUrl,
-                    onDownload = viewModel::startDownload,
-                    onOpenVideo = onOpenVideo,
-                    onDeleteVideo = viewModel::deleteVideo,
+                    onSubmit = viewModel::submitUrl,
+                    onSelectFormat = viewModel::selectFormat,
+                    taskActions = taskActions,
+                    itemActions = itemActions,
                     modifier = Modifier.fillMaxSize(),
                 )
                 1 -> LibraryScreen(
-                    videos = videos,
-                    highlightedUri = highlightedUri,
+                    items = items,
+                    highlightedUris = highlightedUris,
                     loadThumbnail = viewModel::loadThumbnail,
-                    onOpenVideo = onOpenVideo,
-                    onDeleteVideo = viewModel::deleteVideo,
+                    itemActions = itemActions,
                     modifier = Modifier.fillMaxSize(),
                 )
-                else -> SettingsScreen(state, engineVersion, viewModel::updateEngine, modifier = Modifier.fillMaxSize())
+                else -> {
+                    LaunchedEffect(Unit) { viewModel.refreshSessions() }
+                    SettingsScreen(
+                        engine = engine,
+                        canUpdateEngine = !engine.isUpdating && !hasActiveTask,
+                        loginPlatforms = viewModel.loginPlatforms,
+                        activeSessions = activeSessions,
+                        onUpdateEngine = viewModel::updateEngine,
+                        onSignIn = { platform -> viewModel.openLogin(platform) },
+                        onSignOut = viewModel::signOut,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

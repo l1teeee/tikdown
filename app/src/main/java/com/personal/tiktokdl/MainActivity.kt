@@ -8,7 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.personal.tiktokdl.data.DownloadedVideo
+import com.personal.tiktokdl.data.LibraryItem
 import com.personal.tiktokdl.ui.AppRoot
 import com.personal.tiktokdl.ui.DownloadViewModel
 import com.personal.tiktokdl.ui.theme.AppTheme
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             AppTheme {
-                AppRoot(viewModel, onOpenVideo = ::openVideo)
+                AppRoot(viewModel, onOpenItem = ::openItem)
             }
         }
         if (savedInstanceState == null) {
@@ -37,14 +37,14 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshLibrary()
     }
 
-    private fun openVideo(video: DownloadedVideo) {
+    private fun openItem(item: LibraryItem) {
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(video.uri, video.mimeType)
+            .setDataAndType(item.uri, item.mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            viewModel.showError("No hay una app para reproducir el video")
+            viewModel.showError("No hay una app para abrir el archivo")
         }
     }
 

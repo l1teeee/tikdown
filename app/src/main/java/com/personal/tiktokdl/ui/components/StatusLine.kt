@@ -37,7 +37,7 @@ fun StatusLine(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = textColor,
-            maxLines = 2,
+            maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
         if (progress != null) {

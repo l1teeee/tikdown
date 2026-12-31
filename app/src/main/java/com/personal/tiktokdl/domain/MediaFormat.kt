@@ -29,10 +29,14 @@ fun displayTitle(fileName: String): String {
     return title.ifBlank { fileName }
 }
 
-fun videoSubtitle(width: Int?, height: Int?, durationMs: Long?): String {
-    val parts = listOfNotNull(
-        if (width != null && height != null) qualityLabel(width, height) else null,
-        durationMs?.let(::formatDuration),
-    )
-    return parts.joinToString(" · ").ifEmpty { "Procesando…" }
+fun mediaSubtitle(kind: MediaKind, width: Int?, height: Int?, durationMs: Long?): String = when (kind) {
+    MediaKind.VIDEO -> {
+        val parts = listOfNotNull(
+            if (width != null && height != null) qualityLabel(width, height) else null,
+            durationMs?.let(::formatDuration),
+        )
+        parts.joinToString(" · ").ifEmpty { "Procesando…" }
+    }
+    MediaKind.AUDIO -> listOfNotNull("Audio", durationMs?.let(::formatDuration)).joinToString(" · ")
+    MediaKind.IMAGE -> "Foto"
 }

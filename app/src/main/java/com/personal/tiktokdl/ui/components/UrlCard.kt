@@ -72,7 +72,7 @@ fun UrlCard(
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (url.isEmpty()) {
                         Text(
-                            text = "Pega un link de TikTok",
+                            text = "Pega un link de cualquier sitio",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = Palette.TextSecondary,
                                 fontSize = 15.sp,

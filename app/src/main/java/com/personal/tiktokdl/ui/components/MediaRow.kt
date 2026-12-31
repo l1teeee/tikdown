@@ -32,13 +32,14 @@ import com.personal.tiktokdl.ui.theme.Palette
 import com.personal.tiktokdl.ui.theme.Radii
 
 @Composable
-fun VideoRow(
+fun MediaRow(
     title: String,
     subtitle: String,
     thumbnail: ImageBitmap?,
     highlighted: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -92,7 +93,10 @@ fun VideoRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = Palette.TextSecondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+
+        trailing()
     }
 }
